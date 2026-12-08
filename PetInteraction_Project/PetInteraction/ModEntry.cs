@@ -24,6 +24,7 @@ using StardewValley.Objects;
 using StardewValley.Projectiles;
 using StardewValley.Locations;
 using GenericModConfigMenu;
+using StardewModdingAPI.Utilities; // KeybindList
 
 using static PetInteraction.PetBehavior;
 using StardewValley.Tools;
@@ -198,8 +199,13 @@ namespace PetInteraction
             }
         }
 
+        private bool configMenuRegistered;
         void registerMenu()
         {
+            if (this.configMenuRegistered)
+                return;
+            this.configMenuRegistered = true;
+
             var configMenu = this.Helper.ModRegistry.GetApi<IGenericModConfigMenuApi>("spacechase0.GenericModConfigMenu");
             if (configMenu != null)
             {
@@ -207,6 +213,13 @@ namespace PetInteraction
                     mod: this.ModManifest,
                     reset: () => ModEntry.config = new Config(),
                     save: () => this.Helper.WriteConfig(ModEntry.config)
+                );
+                configMenu.AddKeybindList(
+                    mod: this.ModManifest,
+                    name: () => Helper.Translation.Get("config.follow_key.name"),
+                    tooltip: () => Helper.Translation.Get("config.follow_key.tooltip"),
+                    getValue: () => ModEntry.config.follow_key,
+                    setValue: (KeybindList value) => ModEntry.config.follow_key = value
                 );
 
                 // string[] knownLocations = new string[] {"Farm", "FarmHouse", "FarmCave", "Town", "JoshHouse", "HaleyHouse", "SamHouse", "Blacksmith", "ManorHouse", "SeedShop", "Saloon", "Trailer", "Hospital", "HarveyRoom", "Beach", "BeachNightMarket", "ElliottHouse", "Mountain", "ScienceHouse", "SebastianRoom", "Tent", "Forest", "WizardHouse", "AnimalShop", "LeahHouse", "BusStop", "Mine", "Sewer", "BugLand", "Desert", "Club", "SandyHouse", "ArchaeologyHouse", "WizardHouseBasement", "AdventureGuild", "Woods", "Railroad", "WitchSwamp", "WitchHut", "WitchWarpCave", "Summit", "FishShop", "BathHouse_Entry", "BathHouse_MensLocker", "BathHouse_WomensLocker", "BathHouse_Pool", "CommunityCenter", "JojaMart", "Greenhouse", "SkullCave", "Backwoods", "Tunnel", "Trailer_Big", "Cellar", "MermaidHouse", "Submarine", "AbandonedJojaMart", "MovieTheater", "Sunroom", "BoatTunnel", "IslandSouth", "IslandSouthEast", "IslandSouthEastCave", "IslandEast", "IslandWest", "IslandNorth", "IslandHut", "IslandWestCave1", "IslandNorthCave1", "IslandFieldOffice", "IslandFarmHouse", "CaptainRoom", "IslandShrine", "IslandFarmCave", "Caldera", "LeoTreeHouse", "QiNutRoom", "MasteryCave", "DesertFestival", "LewisBasement"};
@@ -300,6 +313,20 @@ namespace PetInteraction
         {
             if (!CanUpdatePet())
                 return;
+
+            if (config.follow_key != KeybindList.Parse("None"))
+            {
+                if (config.follow_key.JustPressed())
+                {
+                    TogglePetFollowing();
+                    Helper.Input.Suppress(e.Button);
+                    return;
+                }
+
+                // Leave the normal pet interaction untouched when a separate follow key is configured.
+                if (e.Button.IsActionButton())
+                    return;
+            }
 
             Vector2 grabTile = e.Cursor.GrabTile;
             Vector2 tile = e.Cursor.Tile;
@@ -440,6 +467,74 @@ namespace PetInteraction
                     }
                 }
 
+            }
+        }
+
+        private void TogglePetFollowing()
+        {
+            // not vanilla i.e. following: set to not following
+            if (petState != PetState.Vanilla)
+            {
+                if (pet == null || pet.currentLocation.Name != Game1.player.currentLocation.Name)
+                    return; // no pet not currently present near the player: ignore action
+
+                SetState(PetState.Vanilla);
+                Jump();
+                if (pet.currentLocation is not Farm && pet.currentLocation is not FarmHouse)
+                {
+                    DelayedAction.functionAfterDelay(delegate {
+                        // PetInteraction style
+                        // WarpPetToFarm();
+                        // pet.position.X -= 64f;
+
+                        // TrackingPet style
+                        Farm farmLocation = Game1.getFarm();
+                        Microsoft.Xna.Framework.Point? targetTile = pet.GetPetBowl()?.GetPetSpot();
+                        if (targetTile == null)
+                        {
+                            targetTile = farmLocation.GetMainFarmHouseEntry();
+                            // or GetMainMailboxPosition?
+                        }
+
+                        for (int i = 0; i < 8; i++)
+                        {
+                            Point petTile = pet.TilePoint;
+                            Game1.Multiplayer.broadcastSprites(pet.currentLocation, new TemporaryAnimatedSprite(10, new Vector2(petTile.X + StardewValley.Utility.RandomFloat(-1f, 1f), petTile.Y + StardewValley.Utility.RandomFloat(-1f, 0f)) * 64f, Color.White, 8, flipped: false, 50f)
+                            {
+                                layerDepth = 1f,
+                                motion = new Vector2(StardewValley.Utility.RandomFloat(-0.5f, 0.5f), StardewValley.Utility.RandomFloat(-0.5f, 0.5f))
+                            });
+                        }
+
+                        // teleport the pet back
+                        Game1.warpCharacter(pet, farmLocation, new Vector2(targetTile.Value.X, targetTile.Value.Y));
+                    }, 1000);
+                }
+                return;
+            }
+
+            // else: not following, set to following
+            Pet nearestPet = null;
+            // double nearestDistance = double.MaxValue;
+            double nearestDistance = 5; // ignores pets that are too far away (measured in tiles)
+            foreach (Character c in Game1.currentLocation.characters)
+            {
+                if (c is Pet p && !IsTempPet(p) && p.currentLocation == Game1.currentLocation)
+                {
+                    double distance = Utility.distance(p.Tile.X, Game1.player.Tile.X, p.Tile.Y, Game1.player.Tile.Y);
+                    if (distance < nearestDistance)
+                    {
+                        nearestDistance = distance;
+                        nearestPet = p;
+                    }
+                }
+            }
+
+            if (nearestPet != null)
+            {
+                SetPet(nearestPet);
+                SetState(PetState.Waiting);
+                Jump();
             }
         }
 

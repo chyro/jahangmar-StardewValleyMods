@@ -1,9 +1,12 @@
 ﻿using System;
+using StardewModdingAPI;
+using StardewModdingAPI.Utilities; // KeybindList
 namespace PetInteraction
 {
     public class Config
     {
         //public int catch_up_distance { set; get; } = 3;
+        public KeybindList follow_key  { get; set; } = KeybindList.Parse("None");
         public int pet_speed { set; get; } = 6;
         public int pet_fast_speed { set; get; } = 10;
         public int pet_friendship_decrease_onhit = 20;
