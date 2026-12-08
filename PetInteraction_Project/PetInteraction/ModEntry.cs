@@ -208,24 +208,32 @@ namespace PetInteraction
                     reset: () => ModEntry.config = new Config(),
                     save: () => this.Helper.WriteConfig(ModEntry.config)
                 );
-                configMenu.AddSubHeader(
-                    mod: this.ModManifest,
-                    text: () => Helper.Translation.Get("setting.header")
-                );
+
                 // string[] knownLocations = new string[] {"Farm", "FarmHouse", "FarmCave", "Town", "JoshHouse", "HaleyHouse", "SamHouse", "Blacksmith", "ManorHouse", "SeedShop", "Saloon", "Trailer", "Hospital", "HarveyRoom", "Beach", "BeachNightMarket", "ElliottHouse", "Mountain", "ScienceHouse", "SebastianRoom", "Tent", "Forest", "WizardHouse", "AnimalShop", "LeahHouse", "BusStop", "Mine", "Sewer", "BugLand", "Desert", "Club", "SandyHouse", "ArchaeologyHouse", "WizardHouseBasement", "AdventureGuild", "Woods", "Railroad", "WitchSwamp", "WitchHut", "WitchWarpCave", "Summit", "FishShop", "BathHouse_Entry", "BathHouse_MensLocker", "BathHouse_WomensLocker", "BathHouse_Pool", "CommunityCenter", "JojaMart", "Greenhouse", "SkullCave", "Backwoods", "Tunnel", "Trailer_Big", "Cellar", "MermaidHouse", "Submarine", "AbandonedJojaMart", "MovieTheater", "Sunroom", "BoatTunnel", "IslandSouth", "IslandSouthEast", "IslandSouthEastCave", "IslandEast", "IslandWest", "IslandNorth", "IslandHut", "IslandWestCave1", "IslandNorthCave1", "IslandFieldOffice", "IslandFarmHouse", "CaptainRoom", "IslandShrine", "IslandFarmCave", "Caldera", "LeoTreeHouse", "QiNutRoom", "MasteryCave", "DesertFestival", "LewisBasement"};
                 string[] knownLocations = new string[] {"Farm", "Town", "Beach", "BeachNightMarket", "Mountain", "Forest", "BusStop", "Desert", "Woods", "Railroad", "Summit", "Backwoods", "IslandSouth", "IslandSouthEast", "IslandEast", "IslandWest", "IslandNorth", "IslandShrine", "DesertFestival"}; // where is good for this?
+                List<GameLocation> NotKnownLocations = new List<GameLocation>();
                 foreach (GameLocation location in Game1.locations)
                 {
                     if (!location.IsOutdoors) continue;
                     if (knownLocations.Any(baseName => location.Name.StartsWith(baseName))) continue;
                     // This mod handles the base game locations. The setting is for non-base locations, e.g. added by mods.
-
-                    configMenu.AddBoolOption(
+                    NotKnownLocations.Add(location);
+                }
+                if (NotKnownLocations.Count > 0)
+                {
+                    configMenu.AddSubHeader(
                         mod: this.ModManifest,
-                        name: () => location.DisplayName,
-                        getValue: () => ModEntry.config.getLocationSafe(location.Name),
-                        setValue: (bool value) => ModEntry.config.setLocationSafe(location.Name, value)
+                        text: () => Helper.Translation.Get("config.safe_mod_locations.header")
                     );
+                    foreach (GameLocation location in NotKnownLocations)
+                    {
+                        configMenu.AddBoolOption(
+                            mod: this.ModManifest,
+                            name: () => location.DisplayName,
+                            getValue: () => ModEntry.config.getLocationSafe(location.Name),
+                            setValue: (bool value) => ModEntry.config.setLocationSafe(location.Name, value)
+                        );
+                    }
                 }
             }
         }
